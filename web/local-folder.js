@@ -83,7 +83,7 @@
       }
     }
 
-    async saveTranscriptToFolder(stem, transcript) {
+    async saveTranscriptToFolder(stem, transcript, audioFile = null) {
       if (!this.dirHandle) {
         throw new Error("No local folder linked.");
       }
@@ -94,6 +94,25 @@
 
       const safeStem = (stem || "lesson").replace(/[\\/*?:"<>|]/g, "").trim() || "lesson";
       const filename = `${safeStem}_transcript.json`;
+
+      // If an audio file was imported/dropped from outside the folder, save it into the folder too if not already present
+      if (audioFile) {
+        const extMatch = (audioFile.name || ".mp3").match(/\.[^/.]+$/);
+        const audioFilename = `${safeStem}${extMatch ? extMatch[0] : ".mp3"}`;
+        const alreadyExists = this.folderLessons.some(
+          (i) => i.audioEntry && i.audioEntry.name.toLowerCase() === audioFilename.toLowerCase()
+        );
+        if (!alreadyExists) {
+          const audioHandle = await this.dirHandle.getFileHandle(audioFilename, { create: true });
+          const audioWritable = await audioHandle.createWritable();
+          await audioWritable.write(audioFile);
+          await audioWritable.close();
+          if (transcript && transcript.meta) {
+            transcript.meta.audio_file = audioFilename;
+          }
+        }
+      }
+
       const fileHandle = await this.dirHandle.getFileHandle(filename, { create: true });
       const writable = await fileHandle.createWritable();
       await writable.write(JSON.stringify(transcript, null, 2));

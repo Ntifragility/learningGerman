@@ -876,9 +876,11 @@
       this.pendingTranscribeFolderItem = folderItem;
       this.transcribeFilename.textContent = audioFile.name;
       const mb = (audioFile.size / (1024 * 1024)).toFixed(1);
-      const destHint = folderItem
-        ? `Saves ${folderItem.title}_transcript.json directly into your Linked Folder (zero browser bloat)`
-        : "Ready to extract German text + word timestamps";
+      const hasLinkedFolder = Boolean(this.localFolder && this.localFolder.dirHandle);
+      const stemName = (folderItem ? folderItem.title : audioFile.name.replace(/\.[^/.]+$/, ""));
+      const destHint = hasLinkedFolder
+        ? `Will save ${stemName}_transcript.json directly into "${this.localFolder.dirHandle.name}"`
+        : "No folder linked — will save in browser library (or link a folder first)";
       this.transcribeFilesize.textContent = `${mb} MB · ${destHint}`;
       this.transcribePicker.hidden = false;
       this.transcribeProgressBox.hidden = true;
@@ -913,6 +915,15 @@
 
       const audioFile = this.pendingTranscribeFile;
       const folderItem = this.pendingTranscribeFolderItem;
+      const hasLinkedFolder = Boolean(this.localFolder && this.localFolder.dirHandle);
+
+      // IMPORTANT: Request Chrome/Edge readwrite permission NOW inside the user click gesture
+      // (before awaiting network/AI transcription, which would expire user activation!)
+      let canWriteToFolder = false;
+      if (hasLinkedFolder) {
+        canWriteToFolder = await this.localFolder.ensureWritePermission();
+      }
+
       this.isTranscribingAudio = true;
       this.transcribeError.hidden = true;
       this.transcribePicker.hidden = true;
@@ -932,19 +943,24 @@
       try {
         const transcript = await this.transcriber.transcribe(audioFile, engine, updateProgress);
         const title = (transcript.meta && transcript.meta.title) || audioFile.name.replace(/\.[^/.]+$/, "");
+        const targetStem = folderItem ? folderItem.title : title;
 
         let loadedLesson = null;
         let savedMessage = `Transcribed "${title}"!`;
 
-        // If audio came from Linked Local Folder, write <name>_transcript.json directly to disk!
-        if (folderItem && this.localFolder && this.localFolder.dirHandle) {
+        // If a Linked Local Folder is connected & writable, write <name>_transcript.json directly to disk!
+        if (hasLinkedFolder && canWriteToFolder) {
           try {
-            updateProgress(97, "Saving _transcript.json directly into your Linked Folder...");
-            const { filename, item } = await this.localFolder.saveTranscriptToFolder(folderItem.title, transcript);
+            updateProgress(97, `Saving ${targetStem}_transcript.json to "${this.localFolder.dirHandle.name}"...`);
+            const { filename, item } = await this.localFolder.saveTranscriptToFolder(
+              targetStem,
+              transcript,
+              folderItem ? null : audioFile
+            );
             if (item) {
               loadedLesson = await this.localFolder.loadFolderLesson(item);
             }
-            savedMessage = `Saved ${filename} directly into your local folder!`;
+            savedMessage = `Saved ${filename} directly into "${this.localFolder.dirHandle.name}"!`;
           } catch (writeErr) {
             console.warn("[LocalFolder] Could not write JSON to folder, falling back to browser storage:", writeErr);
           }
@@ -958,7 +974,9 @@
             audioBlob: audioFile,
             transcript
           });
-          savedMessage = `Transcribed "${title}"! Saved to browser library.`;
+          savedMessage = hasLinkedFolder
+            ? `Folder write permission was not granted — saved "${title}" to browser library instead.`
+            : `Transcribed "${title}"! Saved to browser library.`;
         }
 
         this.isTranscribingAudio = false;
