@@ -1216,6 +1216,28 @@ html, body {
   border: none;
 }
 
+.btn-danger {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #ef4444;
+  color: #ffffff;
+  border: none;
+  transition: filter 0.14s ease;
+}
+
+.btn-danger:hover {
+  filter: brightness(1.1);
+}
+
+.confirm-message {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
 .btn-secondary {
   background: transparent;
   color: var(--text-secondary);

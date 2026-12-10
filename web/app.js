@@ -197,6 +197,15 @@
       this.btnCloseTranscribe = document.getElementById("btn-close-transcribe");
       this.btnCancelTranscribe = document.getElementById("btn-cancel-transcribe");
 
+      // In-App Confirm Modal
+      this.confirmModal = document.getElementById("confirm-modal");
+      this.confirmModalTitle = document.getElementById("confirm-modal-title");
+      this.confirmModalMessage = document.getElementById("confirm-modal-message");
+      this.btnCloseConfirm = document.getElementById("btn-close-confirm");
+      this.btnCancelConfirm = document.getElementById("btn-cancel-confirm");
+      this.btnOkConfirm = document.getElementById("btn-ok-confirm");
+      this.pendingConfirmResolve = null;
+
       this.toastEl = document.getElementById("toast");
     }
 
@@ -579,6 +588,11 @@
         this.closeTranscribeModal();
         this.openTextLessonModal(file ? file.name.replace(/\.[^/.]+$/, "") : "");
       });
+
+      // In-App Confirm Modal
+      this.btnCloseConfirm.addEventListener("click", () => this.resolveConfirmModal(false));
+      this.btnCancelConfirm.addEventListener("click", () => this.resolveConfirmModal(false));
+      this.btnOkConfirm.addEventListener("click", () => this.resolveConfirmModal(true));
 
       // Audio Events
       this.audio.addEventListener("play", () => {
@@ -1081,8 +1095,35 @@
       this.showToast(`Renamed to "${newTitle}"`);
     }
 
+    showConfirmDialog({ title = "Confirm Action", message = "", confirmText = "Confirm", danger = true } = {}) {
+      return new Promise((resolve) => {
+        this.pendingConfirmResolve = resolve;
+        this.confirmModalTitle.textContent = title;
+        this.confirmModalMessage.textContent = message;
+        this.btnOkConfirm.textContent = confirmText;
+        this.btnOkConfirm.className = danger ? "btn-danger" : "btn-primary";
+        this.confirmModal.hidden = false;
+        setTimeout(() => this.btnOkConfirm.focus(), 30);
+      });
+    }
+
+    resolveConfirmModal(result) {
+      this.confirmModal.hidden = true;
+      if (this.pendingConfirmResolve) {
+        const fn = this.pendingConfirmResolve;
+        this.pendingConfirmResolve = null;
+        fn(Boolean(result));
+      }
+    }
+
     async deleteSavedLesson(lesson) {
-      if (!confirm(`Delete "${lesson.title}" from your browser library?`)) return;
+      const confirmed = await this.showConfirmDialog({
+        title: "🗑️ Delete Saved Lesson",
+        message: `Remove "${lesson.title}" from your browser library? This will not delete files in your Linked Local Folder.`,
+        confirmText: "Delete",
+        danger: true
+      });
+      if (!confirmed) return;
       await storage.deleteLesson(lesson.id);
       await this.refreshLibrary();
       if (this.currentLesson && this.currentLesson.id === lesson.id) {
@@ -2001,7 +2042,7 @@
     handleGlobalKeyDown(e) {
       if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
 
-      const anyModalOpen = !this.textLessonModal.hidden || !this.renameModal.hidden || !this.shortcutsModal.hidden || !this.aiSettingsModal.hidden || !this.transcribeModal.hidden;
+      const anyModalOpen = !this.textLessonModal.hidden || !this.renameModal.hidden || !this.shortcutsModal.hidden || !this.aiSettingsModal.hidden || !this.transcribeModal.hidden || !this.confirmModal.hidden;
       if (anyModalOpen) {
         if (e.key === "Escape") {
           this.textLessonModal.hidden = true;
@@ -2009,6 +2050,7 @@
           this.shortcutsModal.hidden = true;
           this.aiSettingsModal.hidden = true;
           this.closeTranscribeModal();
+          this.resolveConfirmModal(false);
         }
         return;
       }
