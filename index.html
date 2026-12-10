@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b0f17">
+  <title>LinguaFloat Web — Interactive German Reader &amp; Shadowing Studio</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="web/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="web/icon-192.png">
+  <link rel="stylesheet" href="web/style.css">
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Left Sidebar: Lesson Library & Import -->
+    <aside id="sidebar" class="sidebar" aria-label="Lesson Library">
+      <div class="sidebar-brand">
+        <div class="brand-left">
+          <span class="badge-de">DE</span>
+          <div class="brand-text">
+            <span class="brand-name">LinguaFloat</span>
+            <span class="brand-sub">Pure Static Web</span>
+          </div>
+        </div>
+        <button id="btn-close-sidebar" class="icon-btn mobile-only" title="Close sidebar" aria-label="Close sidebar">✕</button>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="btn-install-pwa" class="btn-install-pwa" hidden title="Install LinguaFloat as a standalone Windows Taskbar app">
+          <span>⬇️</span> Install App (Pin to Taskbar)
+        </button>
+        <button id="btn-new-text-lesson" class="btn-primary-full" title="Paste any German text to create an interactive lesson">
+          <span>✨</span> New Text Lesson
+        </button>
+        <div class="sidebar-action-row">
+          <button id="btn-link-folder" class="btn-secondary-full" title="Link a local PC folder of .mp3 &amp; transcript files directly from disk">
+            <span>📁</span> Link Folder
+          </button>
+          <button id="btn-import-files" class="btn-secondary-full" title="Import Audio (.mp3/.m4a/.wav) and/or Transcript (.json/.srt/.vtt)">
+            <span>📂</span> Import
+          </button>
+        </div>
+        <input type="file" id="file-input" accept="audio/*,.json,.srt,.vtt,.txt" multiple hidden>
+      </div>
+
+      <!-- Compact Drag & Drop Zone -->
+      <div id="sidebar-dropzone" class="sidebar-dropzone" tabindex="0" role="button" aria-label="Drop audio or transcript files here">
+        <div class="dropzone-icon">⬇️</div>
+        <div class="dropzone-text">
+          <strong>Drop files here</strong>
+          <span>MP3 / M4A / WAV + JSON / SRT / VTT</span>
+        </div>
+      </div>
+
+      <!-- Search Filter -->
+      <div class="sidebar-search">
+        <input type="search" id="library-search" class="search-input" placeholder="Search lessons..." autocomplete="off">
+      </div>
+
+      <!-- Library Lists -->
+      <div class="sidebar-scroll">
+        <section id="local-folder-section" class="library-section" hidden>
+          <div class="section-heading">
+            <span id="folder-section-title" class="folder-heading-name">📁 Local Folder</span>
+            <div class="folder-heading-actions">
+              <span id="folder-count" class="count-pill">0</span>
+              <button id="btn-refresh-folder" class="mini-action-btn" title="Rescan local folder">🔄</button>
+              <button id="btn-unlink-folder" class="mini-action-btn" title="Unlink folder">✕</button>
+            </div>
+          </div>
+          <button id="btn-reconnect-folder" class="btn-reconnect-folder" hidden>
+            🔓 Click to Reconnect Folder
+          </button>
+          <div id="folder-lessons-list" class="lesson-list"></div>
+        </section>
+
+        <section class="library-section">
+          <div class="section-heading">
+            <span>My Saved Lessons</span>
+            <span id="saved-count" class="count-pill">0</span>
+          </div>
+          <div id="saved-lessons-list" class="lesson-list">
+            <div class="empty-hint">Import files or create a text lesson — saved locally in your browser.</div>
+          </div>
+        </section>
+
+        <section class="library-section">
+          <div class="section-heading">
+            <span>Starter Lessons</span>
+            <span id="builtin-count" class="count-pill">3</span>
+          </div>
+          <div id="builtin-lessons-list" class="lesson-list"></div>
+        </section>
+      </div>
+
+      <footer class="sidebar-footer">
+        <span class="offline-pill" title="Runs 100% in your browser with no server or installation">🔒 100% Local &amp; Offline-Ready</span>
+      </footer>
+    </aside>
+
+    <!-- Main Study Area -->
+    <div class="workspace">
+
+      <!-- Top Study Header / Toolbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-toggle-sidebar" class="icon-btn" title="Toggle Lesson Library" aria-label="Toggle Lesson Library">☰</button>
+          <div class="lesson-title-wrap">
+            <h1 id="header-title" class="lesson-title" title="Active lesson">LinguaFloat</h1>
+            <div class="lesson-meta-row">
+              <span id="player-mode-badge" class="meta-chip">🔊 German TTS</span>
+              <span id="lesson-stats" class="meta-stats">0 words</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <button id="btn-cycle-speed" class="tool-btn" title="Playback Speed (])">1.0x</button>
+          <button id="btn-cycle-loop" class="tool-btn" title="Loop Current Paragraph: OFF / 1x / 2x / ∞">🔁</button>
+          <button id="btn-ab-loop" class="tool-btn" title="Multi-Paragraph A-B Loop (L or Shift+Click)">A–B</button>
+          <button id="btn-toggle-gender" class="tool-btn active" title="Noun Gender Colors (der=blue, die=red, das=green)">🎨</button>
+          <button id="btn-toggle-translation" class="tool-btn" title="Show / Hide English Translations (E)">EN</button>
+          <button id="btn-toggle-scroll" class="tool-btn active" title="Auto-Scroll ON/OFF">📜</button>
+          <div class="tool-divider"></div>
+          <button id="btn-font-dec" class="tool-btn" title="Decrease font size">A−</button>
+          <button id="btn-font-inc" class="tool-btn" title="Increase font size">A+</button>
+          <button id="btn-toggle-theme" class="tool-btn" title="Switch Dark / Light theme">☀️</button>
+          <button id="btn-float-pip" class="tool-btn" title="Pop out Always-on-Top Floating Mini-Player (F)">📌 Float</button>
+          <button id="btn-toggle-ticker" class="tool-btn" title="Ultra-Compact Ticker Mode (T)">⤢</button>
+          <button id="btn-shortcuts-help" class="tool-btn" title="Keyboard Shortcuts (?)">?</button>
+        </div>
+      </header>
+
+      <!-- Gender Legend & Quick Hint Strip -->
+      <div id="legend-strip" class="legend-strip">
+        <div class="gender-legend">
+          <span class="legend-item"><span class="dot dot-m"></span>der (m)</span>
+          <span class="legend-item"><span class="dot dot-f"></span>die (f)</span>
+          <span class="legend-item"><span class="dot dot-n"></span>das (n)</span>
+        </div>
+        <div class="legend-right">
+          <span class="tip-text">Select any German phrase to translate • Shift+Click for A–B loop</span>
+        </div>
+      </div>
+
+      <!-- Ultra-Compact Ticker Bar (Visible in Ticker Mode) -->
+      <div id="ticker-bar" class="ticker-bar" hidden>
+        <button id="btn-ticker-play" class="btn-play-circle small" title="Play / Pause (Space)">▶</button>
+        <div class="ticker-content">
+          <span id="ticker-seg-badge" class="ticker-badge">§ 1</span>
+          <div id="ticker-words-mount" class="ticker-words-mount"></div>
+        </div>
+        <button id="btn-ticker-expand" class="tool-btn active" title="Exit Ticker Mode (T)">⤡ Expand</button>
+      </div>
+
+      <!-- Main Transcript Scroll Area -->
+      <main id="transcript-container" class="transcript-scroll genders-enabled" tabindex="0">
+        <!-- Paragraph cards (.parrafo) rendered dynamically -->
+      </main>
+
+      <!-- Bottom Sticky Audio Player Dock -->
+      <footer class="player-dock">
+        <div class="player-inner">
+          <div class="player-transport">
+            <button id="btn-prev-seg" class="transport-btn" title="Previous Paragraph (↑ / K)">⏮</button>
+            <button id="btn-play-pause" class="btn-play-circle" title="Play / Pause (Space)">▶</button>
+            <button id="btn-replay-seg" class="transport-btn" title="Replay Paragraph (R)">↺</button>
+            <button id="btn-next-seg" class="transport-btn" title="Next Paragraph (↓ / J)">⏭</button>
+          </div>
+
+          <div class="player-progress-wrap">
+            <div class="player-meta-row">
+              <span id="time-display" class="time-text">0:00 / 0:00</span>
+              <div class="status-pills">
+                <span id="range-badge" class="range-badge" hidden title="Click to clear A–B loop">🔁 § A–B ✕</span>
+                <span id="status-hint" class="status-hint" title="Click to snap back when browsing">Click any paragraph to play</span>
+              </div>
+            </div>
+            <div id="progress-container" class="progress-track" role="slider" aria-label="Playback progress">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- HTML5 Audio Engine -->
+  <audio id="audio-engine" preload="auto"></audio>
+
+  <!-- Full-Window Drag-and-Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay" hidden>
+    <div class="drop-overlay-card">
+      <div class="drop-overlay-icon">🎧</div>
+      <h2>Drop Audio or Transcript Files</h2>
+      <p>Supports <code>.mp3</code>, <code>.m4a</code>, <code>.wav</code>, <code>.ogg</code> paired with <code>.json</code>, <code>.srt</code>, or <code>.vtt</code></p>
+    </div>
+  </div>
+
+  <!-- Floating Highlight-to-Translate Popover -->
+  <div id="expression-popover" class="expression-popover" hidden>
+    <div class="popover-top">
+      <span class="popover-badge">DE ➔ EN</span>
+      <div class="popover-actions">
+        <button id="btn-popover-speak" class="btn-popover-icon" title="Pronounce in German">🔊</button>
+        <button id="btn-close-popover" class="btn-popover-icon" title="Close">✕</button>
+      </div>
+    </div>
+    <div id="popover-de-text" class="popover-original"></div>
+    <div id="popover-en-text" class="popover-translation">Translating...</div>
+  </div>
+
+  <!-- New Text Lesson Modal -->
+  <div id="text-lesson-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2>✨ Create German Text Lesson</h2>
+        <button id="btn-close-text-modal" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="new-lesson-title">Lesson Title</label>
+        <input type="text" id="new-lesson-title" class="text-input" placeholder="e.g., B1 Nachrichten · Energie" autocomplete="off">
+
+        <label class="field-label" for="new-lesson-text">German Text (one paragraph per line)</label>
+        <textarea id="new-lesson-text" class="text-area" rows="7" placeholder="Paste any German article, dialogue, or notes here..."></textarea>
+
+        <label class="field-label" for="new-lesson-audio">Optional Audio File (.mp3, .m4a, .wav)</label>
+        <input type="file" id="new-lesson-audio" class="file-input-styled" accept="audio/*">
+        <p class="field-hint">No audio? No problem — LinguaFloat will read it aloud using your browser's built-in German voice.</p>
+        <div id="text-lesson-error" class="modal-error" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-text-modal" class="btn-secondary">Cancel</button>
+        <button id="btn-save-text-lesson" class="btn-primary">Save &amp; Study</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Lesson Modal -->
+  <div id="rename-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>✏️ Rename Lesson</h2>
+        <button id="btn-close-rename" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="rename-input">New Lesson Title</label>
+        <input type="text" id="rename-input" class="text-input" placeholder="Lesson title..." autocomplete="off">
+        <div id="rename-error" class="modal-error" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-rename" class="btn-secondary">Cancel</button>
+        <button id="btn-confirm-rename" class="btn-primary">Rename</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Help Modal -->
+  <div id="shortcuts-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>⌨️ Keyboard Shortcuts</h2>
+        <button id="btn-close-shortcuts" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-grid">
+          <div class="shortcut-row"><kbd>Space</kbd><span>Play / Pause</span></div>
+          <div class="shortcut-row"><kbd>R</kbd><span>Replay current paragraph</span></div>
+          <div class="shortcut-row"><kbd>↑</kbd> / <kbd>K</kbd><span>Previous paragraph</span></div>
+          <div class="shortcut-row"><kbd>↓</kbd> / <kbd>J</kbd><span>Next paragraph</span></div>
+          <div class="shortcut-row"><kbd>E</kbd><span>Toggle English translations</span></div>
+          <div class="shortcut-row"><kbd>L</kbd><span>Start / Clear A–B range loop</span></div>
+          <div class="shortcut-row"><kbd>Shift + Click</kbd><span>Quick A–B range select</span></div>
+          <div class="shortcut-row"><kbd>]</kbd><span>Cycle playback speed</span></div>
+          <div class="shortcut-row"><kbd>T</kbd><span>Toggle Compact Ticker Mode</span></div>
+          <div class="shortcut-row"><kbd>F</kbd><span>Pop out Always-on-Top Float Window</span></div>
+          <div class="shortcut-row"><kbd>Esc</kbd><span>Close modal / Clear loop</span></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-ok-shortcuts" class="btn-primary">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- Classic scripts (non-module so double-clicking index.html via file:// works in every browser) -->
+  <script src="web/demo-lessons.js"></script>
+  <script src="web/parsers.js"></script>
+  <script src="web/storage.js"></script>
+  <script src="web/local-folder.js"></script>
+  <script src="web/pip-float.js"></script>
+  <script src="web/app.js"></script>
+</body>
+</html>
