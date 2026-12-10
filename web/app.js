@@ -51,6 +51,8 @@
       this.currentSegmentRepeats = 0;
       this.lastLoopSeekTime = 0;
       this.loopRange = null; // { start, end }
+      this.rangeAnchor = -1;
+      this.rangeFocus = -1;
       this.abSelectionStep = 0;
       this.abPendingStart = -1;
       this.rangeLoopCount = 0;
@@ -1748,6 +1750,10 @@
       const start = Math.max(0, Math.min(startIdx, endIdx));
       const end = Math.min(this.segments.length - 1, Math.max(startIdx, endIdx));
       this.loopRange = { start, end };
+      if (this.rangeAnchor === -1) {
+        this.rangeAnchor = start;
+        this.rangeFocus = end;
+      }
       this.rangeLoopCount = 0;
       this.updateLoopRangeUI();
       this.statusHint.textContent = `Looping § ${start + 1}–${end + 1}`;
@@ -1755,11 +1761,33 @@
 
     clearLoopRange(silent = false) {
       this.loopRange = null;
+      this.rangeAnchor = -1;
+      this.rangeFocus = -1;
       this.abSelectionStep = 0;
       this.abPendingStart = -1;
       this.rangeLoopCount = 0;
       this.updateLoopRangeUI();
       if (!silent) this.statusHint.textContent = "A–B loop cleared";
+    }
+
+    extendLoopRangeByArrow(delta) {
+      if (!this.segments.length) return;
+      const maxIdx = this.segments.length - 1;
+
+      if (!this.loopRange) {
+        const anchor = this.activeSegmentIndex >= 0 ? this.activeSegmentIndex : 0;
+        this.rangeAnchor = anchor;
+        this.rangeFocus = Math.max(0, Math.min(maxIdx, anchor + delta));
+      } else {
+        if (this.rangeAnchor === -1) this.rangeAnchor = this.loopRange.start;
+        if (this.rangeFocus === -1) this.rangeFocus = this.loopRange.end;
+        this.rangeFocus = Math.max(0, Math.min(maxIdx, this.rangeFocus + delta));
+      }
+
+      const start = Math.min(this.rangeAnchor, this.rangeFocus);
+      const end = Math.max(this.rangeAnchor, this.rangeFocus);
+      this.setLoopRange(start, end);
+      this.scrollToSegment(this.rangeFocus, true);
     }
 
     updateLoopRangeUI() {
@@ -1996,10 +2024,18 @@
         this.clickParagraph(this.activeSegmentIndex >= 0 ? this.activeSegmentIndex : 0);
       } else if (e.code === "ArrowDown" || e.code === "KeyJ") {
         e.preventDefault();
-        this.jumpRelativeSegment(1);
+        if (e.shiftKey) {
+          this.extendLoopRangeByArrow(1);
+        } else {
+          this.jumpRelativeSegment(1);
+        }
       } else if (e.code === "ArrowUp" || e.code === "KeyK") {
         e.preventDefault();
-        this.jumpRelativeSegment(-1);
+        if (e.shiftKey) {
+          this.extendLoopRangeByArrow(-1);
+        } else {
+          this.jumpRelativeSegment(-1);
+        }
       } else if (e.code === "BracketRight") {
         e.preventDefault();
         this.cyclePlaybackSpeed();
