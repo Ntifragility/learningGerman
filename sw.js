@@ -2,7 +2,7 @@
  * LinguaFloat DE — Offline Service Worker (PWA)
  * Uses relative paths so it works on any domain or GitHub Pages subpath.
  */
-const CACHE_NAME = "linguafloat-pwa-v2";
+const CACHE_NAME = "linguafloat-pwa-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -13,6 +13,8 @@ const APP_SHELL = [
   "./web/storage.js",
   "./web/local-folder.js",
   "./web/pip-float.js",
+  "./web/transcriber.js",
+  "./web/whisper-worker.js",
   "./web/app.js",
   "./web/icon.svg",
   "./web/icon-192.png",

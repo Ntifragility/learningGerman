@@ -60,10 +60,13 @@
       this.pendingRenameLesson = null;
       this.toastTimer = null;
 
-      // PWA Install, Local Folder Bridge, & Always-on-Top Floating Window
+      // PWA Install, Local Folder Bridge, Always-on-Top Floating Window & Dual AI Transcriber
       this.deferredInstallPrompt = null;
       this.localFolder = new window.LinguaFloatLocalFolder(storage, window.LinguaFloatParsers);
       this.floatWindow = new window.LinguaFloatPiP(this);
+      this.transcriber = window.LinguaFloatTranscriber;
+      this.pendingTranscribeFile = null;
+      this.isTranscribingAudio = false;
 
       this.cacheDOM();
       this.loadPreferences();
@@ -110,6 +113,7 @@
       this.btnFontDec = document.getElementById("btn-font-dec");
       this.btnFontInc = document.getElementById("btn-font-inc");
       this.btnToggleTheme = document.getElementById("btn-toggle-theme");
+      this.btnAiSettings = document.getElementById("btn-ai-settings");
       this.btnFloatPip = document.getElementById("btn-float-pip");
       this.btnToggleTicker = document.getElementById("btn-toggle-ticker");
       this.btnShortcutsHelp = document.getElementById("btn-shortcuts-help");
@@ -162,6 +166,33 @@
       this.shortcutsModal = document.getElementById("shortcuts-modal");
       this.btnCloseShortcuts = document.getElementById("btn-close-shortcuts");
       this.btnOkShortcuts = document.getElementById("btn-ok-shortcuts");
+
+      // AI Settings Modal
+      this.aiSettingsModal = document.getElementById("ai-settings-modal");
+      this.groqApiKeyInput = document.getElementById("groq-api-key-input");
+      this.defaultAiEngine = document.getElementById("default-ai-engine");
+      this.localWhisperModel = document.getElementById("local-whisper-model");
+      this.btnCloseAiSettings = document.getElementById("btn-close-ai-settings");
+      this.btnCancelAiSettings = document.getElementById("btn-cancel-ai-settings");
+      this.btnSaveAiSettings = document.getElementById("btn-save-ai-settings");
+
+      // Transcribe Raw Audio Modal
+      this.transcribeModal = document.getElementById("transcribe-modal");
+      this.transcribeFilename = document.getElementById("transcribe-filename");
+      this.transcribeFilesize = document.getElementById("transcribe-filesize");
+      this.transcribePicker = document.getElementById("transcribe-picker");
+      this.btnRunGroq = document.getElementById("btn-run-groq");
+      this.groqCardSub = document.getElementById("groq-card-sub");
+      this.btnRunLocal = document.getElementById("btn-run-local");
+      this.btnOpenAiFromTranscribe = document.getElementById("btn-open-ai-from-transcribe");
+      this.btnPasteTextInstead = document.getElementById("btn-paste-text-instead");
+      this.transcribeProgressBox = document.getElementById("transcribe-progress-box");
+      this.transcribeStatusText = document.getElementById("transcribe-status-text");
+      this.transcribePctText = document.getElementById("transcribe-pct-text");
+      this.transcribeProgressFill = document.getElementById("transcribe-progress-fill");
+      this.transcribeError = document.getElementById("transcribe-error");
+      this.btnCloseTranscribe = document.getElementById("btn-close-transcribe");
+      this.btnCancelTranscribe = document.getElementById("btn-cancel-transcribe");
 
       this.toastEl = document.getElementById("toast");
     }
@@ -358,6 +389,12 @@
 
         card.addEventListener("click", async () => {
           try {
+            if (item.hasAudio && !item.hasTranscript && item.audioEntry) {
+              const audioFile = await item.audioEntry.handle.getFile();
+              this.closeMobileSidebar();
+              this.openTranscribeModal(audioFile);
+              return;
+            }
             const lesson = await this.localFolder.loadFolderLesson(item);
             this.loadLesson(lesson);
             this.renderLocalFolderSection();
@@ -449,6 +486,9 @@
       this.btnFontDec.addEventListener("click", () => this.adjustFontSize(-2));
       this.btnFontInc.addEventListener("click", () => this.adjustFontSize(2));
       this.btnToggleTheme.addEventListener("click", () => this.toggleTheme());
+      if (this.btnAiSettings) {
+        this.btnAiSettings.addEventListener("click", () => this.openAiSettingsModal());
+      }
       if (this.btnFloatPip) {
         this.btnFloatPip.addEventListener("click", () => this.toggleFloatWindow());
       }
@@ -518,6 +558,23 @@
       });
       this.btnOkShortcuts.addEventListener("click", () => {
         this.shortcutsModal.hidden = true;
+      });
+
+      // AI Settings Modal
+      this.btnCloseAiSettings.addEventListener("click", () => { this.aiSettingsModal.hidden = true; });
+      this.btnCancelAiSettings.addEventListener("click", () => { this.aiSettingsModal.hidden = true; });
+      this.btnSaveAiSettings.addEventListener("click", () => this.saveAiSettings());
+
+      // Transcribe Raw Audio Modal
+      this.btnCloseTranscribe.addEventListener("click", () => this.closeTranscribeModal());
+      this.btnCancelTranscribe.addEventListener("click", () => this.closeTranscribeModal());
+      this.btnRunGroq.addEventListener("click", () => this.runAudioTranscription("groq"));
+      this.btnRunLocal.addEventListener("click", () => this.runAudioTranscription("local"));
+      this.btnOpenAiFromTranscribe.addEventListener("click", () => this.openAiSettingsModal());
+      this.btnPasteTextInstead.addEventListener("click", () => {
+        const file = this.pendingTranscribeFile;
+        this.closeTranscribeModal();
+        this.openTextLessonModal(file ? file.name.replace(/\.[^/.]+$/, "") : "");
       });
 
       // Audio Events
@@ -764,9 +821,8 @@
           this.showToast(`Attached audio "${audioFile.name}" to lesson`);
           return;
         } else if (audioFile) {
-          // Audio-only: open New Text Lesson modal pre-filled with the audio file!
-          this.showToast("Audio selected — pair with .json/.srt/.vtt or paste German text");
-          this.openTextLessonModal(audioFile.name.replace(/\.[^/.]+$/, ""));
+          // Audio-only: open Dual-AI Transcribe Modal (Groq Whisper or In-Browser Whisper)!
+          this.openTranscribeModal(audioFile);
           return;
         }
 
@@ -790,6 +846,110 @@
       } catch (err) {
         console.error(err);
         this.showToast(`Import error: ${err.message || "Invalid file"}`);
+      }
+    }
+
+    openAiSettingsModal() {
+      const s = this.transcriber.settings;
+      this.groqApiKeyInput.value = s.groqApiKey || "";
+      this.defaultAiEngine.value = s.defaultEngine || "auto";
+      this.localWhisperModel.value = s.localModel || "Xenova/whisper-base";
+      this.aiSettingsModal.hidden = false;
+    }
+
+    saveAiSettings() {
+      this.transcriber.saveSettings({
+        groqApiKey: this.groqApiKeyInput.value.trim(),
+        defaultEngine: this.defaultAiEngine.value,
+        localModel: this.localWhisperModel.value
+      });
+      this.aiSettingsModal.hidden = true;
+      if (!this.transcribeModal.hidden) {
+        this.updateTranscribeModalCards();
+      }
+      this.showToast("AI transcription settings saved locally");
+    }
+
+    openTranscribeModal(audioFile) {
+      this.pendingTranscribeFile = audioFile;
+      this.transcribeFilename.textContent = audioFile.name;
+      const mb = (audioFile.size / (1024 * 1024)).toFixed(1);
+      this.transcribeFilesize.textContent = `${mb} MB · Ready to extract German text + word timestamps`;
+      this.transcribePicker.hidden = false;
+      this.transcribeProgressBox.hidden = true;
+      this.transcribeError.hidden = true;
+      this.updateTranscribeModalCards();
+      this.transcribeModal.hidden = false;
+    }
+
+    updateTranscribeModalCards() {
+      if (this.transcriber.hasGroqKey()) {
+        this.groqCardSub.textContent = "Key saved ✓ · ~2 sec · Word-level German accuracy (Free Tier)";
+      } else {
+        this.groqCardSub.textContent = "Paste your free key from console.groq.com in ⚙️ Settings";
+      }
+    }
+
+    closeTranscribeModal() {
+      if (this.isTranscribingAudio) return;
+      this.transcribeModal.hidden = true;
+      this.pendingTranscribeFile = null;
+    }
+
+    async runAudioTranscription(engine) {
+      if (!this.pendingTranscribeFile || this.isTranscribingAudio) return;
+
+      if (engine === "groq" && !this.transcriber.hasGroqKey()) {
+        this.transcribeError.textContent = "Please paste your free Groq API key in ⚙️ AI Settings first (or click In-Browser Whisper for zero-key offline transcription).";
+        this.transcribeError.hidden = false;
+        return;
+      }
+
+      const audioFile = this.pendingTranscribeFile;
+      this.isTranscribingAudio = true;
+      this.transcribeError.hidden = true;
+      this.transcribePicker.hidden = true;
+      this.transcribeProgressBox.hidden = false;
+      this.btnCancelTranscribe.disabled = true;
+      this.btnCloseTranscribe.disabled = true;
+
+      const updateProgress = (pct, msg) => {
+        const clamped = Math.min(100, Math.max(0, Math.round(pct)));
+        this.transcribeProgressFill.style.width = `${clamped}%`;
+        this.transcribePctText.textContent = `${clamped}%`;
+        if (msg) this.transcribeStatusText.textContent = msg;
+      };
+
+      updateProgress(5, engine === "groq" ? "Connecting to Groq Whisper..." : "Starting local Whisper AI...");
+
+      try {
+        const transcript = await this.transcriber.transcribe(audioFile, engine, updateProgress);
+        const title = (transcript.meta && transcript.meta.title) || audioFile.name.replace(/\.[^/.]+$/, "");
+        const saved = await storage.saveLesson({
+          title,
+          hasAudio: true,
+          audioName: audioFile.name,
+          audioBlob: audioFile,
+          transcript
+        });
+
+        this.isTranscribingAudio = false;
+        this.btnCancelTranscribe.disabled = false;
+        this.btnCloseTranscribe.disabled = false;
+        this.closeTranscribeModal();
+
+        await this.refreshLibrary();
+        this.loadLesson(saved);
+        this.showToast(`Transcribed "${title}"! Saved to browser library.`);
+      } catch (err) {
+        console.error("[Transcribe]", err);
+        this.isTranscribingAudio = false;
+        this.btnCancelTranscribe.disabled = false;
+        this.btnCloseTranscribe.disabled = false;
+        this.transcribePicker.hidden = false;
+        this.transcribeProgressBox.hidden = true;
+        this.transcribeError.textContent = err.message || "Transcription failed.";
+        this.transcribeError.hidden = false;
       }
     }
 
@@ -1761,12 +1921,14 @@
     handleGlobalKeyDown(e) {
       if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
 
-      const anyModalOpen = !this.textLessonModal.hidden || !this.renameModal.hidden || !this.shortcutsModal.hidden;
+      const anyModalOpen = !this.textLessonModal.hidden || !this.renameModal.hidden || !this.shortcutsModal.hidden || !this.aiSettingsModal.hidden || !this.transcribeModal.hidden;
       if (anyModalOpen) {
         if (e.key === "Escape") {
           this.textLessonModal.hidden = true;
           this.renameModal.hidden = true;
           this.shortcutsModal.hidden = true;
+          this.aiSettingsModal.hidden = true;
+          this.closeTranscribeModal();
         }
         return;
       }

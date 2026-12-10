@@ -129,6 +129,7 @@
           <button id="btn-font-dec" class="tool-btn" title="Decrease font size">A−</button>
           <button id="btn-font-inc" class="tool-btn" title="Increase font size">A+</button>
           <button id="btn-toggle-theme" class="tool-btn" title="Switch Dark / Light theme">☀️</button>
+          <button id="btn-ai-settings" class="tool-btn" title="AI Transcription Settings (Groq &amp; Local Whisper)">⚙️</button>
           <button id="btn-float-pip" class="tool-btn" title="Pop out Always-on-Top Floating Mini-Player (F)">📌 Float</button>
           <button id="btn-toggle-ticker" class="tool-btn" title="Ultra-Compact Ticker Mode (T)">⤢</button>
           <button id="btn-shortcuts-help" class="tool-btn" title="Keyboard Shortcuts (?)">?</button>
@@ -287,6 +288,93 @@
     </div>
   </div>
 
+  <!-- AI Transcription Settings Modal -->
+  <div id="ai-settings-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2>⚙️ AI Audio Transcription Settings</h2>
+        <button id="btn-close-ai-settings" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="groq-api-key-input">⚡ Groq API Key (Free Tier: 8 hrs/day · ~2s transcription)</label>
+        <input type="password" id="groq-api-key-input" class="text-input" placeholder="gsk_..." autocomplete="off">
+        <p class="field-hint">
+          Stored <strong>only in your browser</strong> (never uploaded anywhere except directly to <code>api.groq.com</code>).
+          Get a free key at <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="inline-link">console.groq.com/keys</a>.
+        </p>
+
+        <label class="field-label" for="default-ai-engine">Default Transcription Engine</label>
+        <select id="default-ai-engine" class="text-input">
+          <option value="auto">Auto (Use Groq if key is saved, otherwise In-Browser Whisper)</option>
+          <option value="groq">⚡ Groq Whisper Large v3 Turbo (Fastest &amp; Most Accurate)</option>
+          <option value="local">🧠 In-Browser Whisper (100% Local &amp; Offline, No Key)</option>
+        </select>
+
+        <label class="field-label" for="local-whisper-model">🧠 In-Browser Whisper Model (Downloaded once &amp; cached)</label>
+        <select id="local-whisper-model" class="text-input">
+          <option value="Xenova/whisper-base">Whisper Base (~75 MB · Better German accuracy)</option>
+          <option value="Xenova/whisper-tiny">Whisper Tiny (~40 MB · Faster on laptop CPU)</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-ai-settings" class="btn-secondary">Cancel</button>
+        <button id="btn-save-ai-settings" class="btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transcribe Raw Audio Modal -->
+  <div id="transcribe-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2>🎙️ Transcribe German Audio</h2>
+        <button id="btn-close-transcribe" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="transcribe-file-banner">
+          <span class="transcribe-file-icon">🎧</span>
+          <div class="transcribe-file-meta">
+            <strong id="transcribe-filename">audio.mp3</strong>
+            <span id="transcribe-filesize">0 MB · No companion transcript found</span>
+          </div>
+        </div>
+
+        <div id="transcribe-picker" class="transcribe-picker">
+          <label class="field-label">Choose Transcription Engine:</label>
+          <div class="engine-cards">
+            <button type="button" id="btn-run-groq" class="engine-card">
+              <div class="engine-card-title">⚡ Groq Whisper Large v3 Turbo</div>
+              <div id="groq-card-sub" class="engine-card-sub">~2 sec · Word-level accuracy · Free Tier (8 hrs/day)</div>
+            </button>
+            <button type="button" id="btn-run-local" class="engine-card">
+              <div class="engine-card-title">🧠 In-Browser Whisper (Local AI)</div>
+              <div class="engine-card-sub">100% local in Chrome/Edge · No API key · Cached after 1st run</div>
+            </button>
+          </div>
+          <div class="transcribe-alt-row">
+            <button type="button" id="btn-open-ai-from-transcribe" class="link-btn">⚙️ Set / Edit Groq API Key</button>
+            <button type="button" id="btn-paste-text-instead" class="link-btn">✨ Paste German Text Instead</button>
+          </div>
+        </div>
+
+        <div id="transcribe-progress-box" class="transcribe-progress-box" hidden>
+          <div class="progress-status-row">
+            <span id="transcribe-status-text">Starting...</span>
+            <span id="transcribe-pct-text" class="time-text">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="transcribe-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="transcribe-error" class="modal-error" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-transcribe" class="btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast" hidden></div>
 
@@ -296,6 +384,7 @@
   <script src="web/storage.js"></script>
   <script src="web/local-folder.js"></script>
   <script src="web/pip-float.js"></script>
+  <script src="web/transcriber.js"></script>
   <script src="web/app.js"></script>
 </body>
 </html>

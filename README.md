@@ -16,6 +16,9 @@ A **100% static, zero-server Progressive Web App (PWA)** for interactive German 
 
 ## Key Features
 
+- **🎙️ Built-In Dual AI Audio Transcription (Raw `.mp3` → Word-Synced German Text):**
+  - **⚡ Groq Whisper (`whisper-large-v3-turbo`):** Paste your free key from [console.groq.com/keys](https://console.groq.com/keys) in **⚙️ AI Settings** (Free Tier: 8 hrs/day, ~2 sec per file, pinpoint word-level timestamps).
+  - **🧠 In-Browser Whisper (`Transformers.js`):** Zero API key, runs locally inside Chrome/Edge via WebAssembly, downloads once (~40–75 MB) and stays cached offline!
 - **📁 Direct Local Folder Link:** Click **📁 Link Folder** in Chrome/Edge to point directly at a local folder on your PC (e.g., `downloads/`) containing your `.mp3`/`.m4a` files and matching `_transcript.json` / `.srt` / `.vtt` files—nothing is uploaded to the cloud.
 - **📌 Always-on-Top Floating Mini-Player (`F`):** Uses Chrome/Edge **Document Picture-in-Picture** to pop out a live synchronized floating window that stays above Excel, Teams, Outlook, or any other app (with automatic compact popup fallback).
 - **⬇️ Installable Offline PWA:** Includes `manifest.json`, Taskbar icons, and `sw.js` Service Worker for full offline caching.
