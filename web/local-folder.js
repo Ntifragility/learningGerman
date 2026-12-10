@@ -27,8 +27,14 @@
         if (!handle) return { linked: false };
 
         this.dirHandle = handle;
-        const perm = await handle.queryPermission({ mode: "read" });
+        const perm = await handle.queryPermission({ mode: "readwrite" });
         if (perm === "granted") {
+          this.needsPermission = false;
+          await this.scanFolder();
+          return { linked: true, granted: true, name: handle.name };
+        }
+        const readPerm = await handle.queryPermission({ mode: "read" });
+        if (readPerm === "granted") {
           this.needsPermission = false;
           await this.scanFolder();
           return { linked: true, granted: true, name: handle.name };
@@ -45,7 +51,7 @@
       if (!this.isSupported()) {
         throw new Error("Direct folder linking requires Chrome or Edge on desktop.");
       }
-      const handle = await window.showDirectoryPicker({ mode: "read" });
+      const handle = await window.showDirectoryPicker({ mode: "readwrite" });
       this.dirHandle = handle;
       this.needsPermission = false;
       await this.storage.setSetting("localFolderHandle", handle);
@@ -55,13 +61,49 @@
 
     async reconnectSavedFolder() {
       if (!this.dirHandle) return false;
-      const perm = await this.dirHandle.requestPermission({ mode: "read" });
+      const perm = await this.dirHandle.requestPermission({ mode: "readwrite" });
       if (perm === "granted") {
         this.needsPermission = false;
         await this.scanFolder();
         return true;
       }
       return false;
+    }
+
+    async ensureWritePermission() {
+      if (!this.dirHandle) return false;
+      try {
+        const cur = await this.dirHandle.queryPermission({ mode: "readwrite" });
+        if (cur === "granted") return true;
+        const req = await this.dirHandle.requestPermission({ mode: "readwrite" });
+        return req === "granted";
+      } catch (err) {
+        console.warn("[LocalFolder] Write permission check failed:", err);
+        return false;
+      }
+    }
+
+    async saveTranscriptToFolder(stem, transcript) {
+      if (!this.dirHandle) {
+        throw new Error("No local folder linked.");
+      }
+      const allowed = await this.ensureWritePermission();
+      if (!allowed) {
+        throw new Error("Write permission denied for the linked folder.");
+      }
+
+      const safeStem = (stem || "lesson").replace(/[\\/*?:"<>|]/g, "").trim() || "lesson";
+      const filename = `${safeStem}_transcript.json`;
+      const fileHandle = await this.dirHandle.getFileHandle(filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(JSON.stringify(transcript, null, 2));
+      await writable.close();
+
+      await this.scanFolder();
+      return {
+        filename,
+        item: this.folderLessons.find((i) => i.stem === safeStem.toLowerCase()) || null
+      };
     }
 
     async unlinkFolder() {
@@ -175,6 +217,7 @@
       const title = (transcript.meta && transcript.meta.title) || item.title;
       return {
         id: item.id,
+        stem: item.stem,
         title,
         isBuiltin: false,
         isFolderItem: true,

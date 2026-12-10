@@ -66,6 +66,7 @@
       this.floatWindow = new window.LinguaFloatPiP(this);
       this.transcriber = window.LinguaFloatTranscriber;
       this.pendingTranscribeFile = null;
+      this.pendingTranscribeFolderItem = null;
       this.isTranscribingAudio = false;
 
       this.cacheDOM();
@@ -392,7 +393,7 @@
             if (item.hasAudio && !item.hasTranscript && item.audioEntry) {
               const audioFile = await item.audioEntry.handle.getFile();
               this.closeMobileSidebar();
-              this.openTranscribeModal(audioFile);
+              this.openTranscribeModal(audioFile, item);
               return;
             }
             const lesson = await this.localFolder.loadFolderLesson(item);
@@ -870,11 +871,15 @@
       this.showToast("AI transcription settings saved locally");
     }
 
-    openTranscribeModal(audioFile) {
+    openTranscribeModal(audioFile, folderItem = null) {
       this.pendingTranscribeFile = audioFile;
+      this.pendingTranscribeFolderItem = folderItem;
       this.transcribeFilename.textContent = audioFile.name;
       const mb = (audioFile.size / (1024 * 1024)).toFixed(1);
-      this.transcribeFilesize.textContent = `${mb} MB · Ready to extract German text + word timestamps`;
+      const destHint = folderItem
+        ? `Saves ${folderItem.title}_transcript.json directly into your Linked Folder (zero browser bloat)`
+        : "Ready to extract German text + word timestamps";
+      this.transcribeFilesize.textContent = `${mb} MB · ${destHint}`;
       this.transcribePicker.hidden = false;
       this.transcribeProgressBox.hidden = true;
       this.transcribeError.hidden = true;
@@ -894,6 +899,7 @@
       if (this.isTranscribingAudio) return;
       this.transcribeModal.hidden = true;
       this.pendingTranscribeFile = null;
+      this.pendingTranscribeFolderItem = null;
     }
 
     async runAudioTranscription(engine) {
@@ -906,6 +912,7 @@
       }
 
       const audioFile = this.pendingTranscribeFile;
+      const folderItem = this.pendingTranscribeFolderItem;
       this.isTranscribingAudio = true;
       this.transcribeError.hidden = true;
       this.transcribePicker.hidden = true;
@@ -925,13 +932,34 @@
       try {
         const transcript = await this.transcriber.transcribe(audioFile, engine, updateProgress);
         const title = (transcript.meta && transcript.meta.title) || audioFile.name.replace(/\.[^/.]+$/, "");
-        const saved = await storage.saveLesson({
-          title,
-          hasAudio: true,
-          audioName: audioFile.name,
-          audioBlob: audioFile,
-          transcript
-        });
+
+        let loadedLesson = null;
+        let savedMessage = `Transcribed "${title}"!`;
+
+        // If audio came from Linked Local Folder, write <name>_transcript.json directly to disk!
+        if (folderItem && this.localFolder && this.localFolder.dirHandle) {
+          try {
+            updateProgress(97, "Saving _transcript.json directly into your Linked Folder...");
+            const { filename, item } = await this.localFolder.saveTranscriptToFolder(folderItem.title, transcript);
+            if (item) {
+              loadedLesson = await this.localFolder.loadFolderLesson(item);
+            }
+            savedMessage = `Saved ${filename} directly into your local folder!`;
+          } catch (writeErr) {
+            console.warn("[LocalFolder] Could not write JSON to folder, falling back to browser storage:", writeErr);
+          }
+        }
+
+        if (!loadedLesson) {
+          loadedLesson = await storage.saveLesson({
+            title,
+            hasAudio: true,
+            audioName: audioFile.name,
+            audioBlob: audioFile,
+            transcript
+          });
+          savedMessage = `Transcribed "${title}"! Saved to browser library.`;
+        }
 
         this.isTranscribingAudio = false;
         this.btnCancelTranscribe.disabled = false;
@@ -939,8 +967,9 @@
         this.closeTranscribeModal();
 
         await this.refreshLibrary();
-        this.loadLesson(saved);
-        this.showToast(`Transcribed "${title}"! Saved to browser library.`);
+        this.renderLocalFolderSection();
+        this.loadLesson(loadedLesson);
+        this.showToast(savedMessage);
       } catch (err) {
         console.error("[Transcribe]", err);
         this.isTranscribingAudio = false;
@@ -1838,10 +1867,15 @@
         }
       }
 
-      // Persist newly fetched translations into IndexedDB for custom lessons
+      // Persist newly fetched translations directly to Linked Folder JSON or IndexedDB
       if (translatedAny && this.currentLesson && !this.currentLesson.isBuiltin) {
         try {
-          await storage.saveLesson(this.currentLesson);
+          if (this.currentLesson.isFolderItem && this.localFolder && this.localFolder.dirHandle) {
+            const targetStem = this.currentLesson.stem || this.currentLesson.title;
+            await this.localFolder.saveTranscriptToFolder(targetStem, this.currentLesson.transcript);
+          } else {
+            await storage.saveLesson(this.currentLesson);
+          }
         } catch (e) {}
       }
 
