@@ -558,6 +558,23 @@ html, body {
   flex-wrap: wrap;
 }
 
+/* Defensive spacing if user enables Chrome/Edge Window Controls Overlay */
+@media (display-mode: window-controls-overlay) {
+  .topbar {
+    padding-top: calc(8px + env(titlebar-area-y, 0px));
+    padding-right: max(180px, calc(100vw - env(titlebar-area-width, 100vw) + 20px));
+    app-region: drag;
+    -webkit-app-region: drag;
+  }
+
+  .topbar button,
+  .topbar input,
+  .topbar .lesson-title {
+    app-region: no-drag;
+    -webkit-app-region: no-drag;
+  }
+}
+
 .tool-btn {
   height: 32px;
   padding: 0 10px;
